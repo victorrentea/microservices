@@ -352,7 +352,7 @@ A startup cleanup/idempotent seeding fix was added in `InventoryApp` + `StockRep
 If reservation starts failing again with duplicate rows, inspect that code first.
 
 ### 5. Gateway route mismatches break tests fast
-The shell-based epic flow assumes gateway routes like:
+Clients of the direct routes assume:
 - `POST /order`
 - `PUT /payment/{id}/status`
 - `PUT /shipping/{id}/status`
@@ -382,21 +382,6 @@ From `order` module:
 Order placement is not purely synchronous:
 - payment/shipping parts interact with messaging and callbacks
 - tests should prefer **polling with timeout** over fixed sleeps wherever possible
-
----
-
-## Epic test notes
-`tests.sh` exists as an end-to-end black-box script.
-It currently targets the gateway at:
-- `BASE_URL=${BASE_URL:-http://localhost}`
-
-Useful assumptions for future work on this script:
-- it should be autonomous (no manual orderId input)
-- it should fail with diagnostics
-- it should poll order status rather than relying only on `sleep`
-- it depends on the gateway direct routes (`/order`, `/payment/...`, `/shipping/...`)
-
-If converting it later to Java, prefer a dedicated black-box/system-test style rather than embedding the flow in a single microservice’s unit tests.
 
 ---
 
@@ -444,9 +429,8 @@ kubectl rollout status deployment/order -n microservices
 When changing runtime behavior:
 1. verify current `kubectl` context
 2. inspect the **applied** ConfigMap/Deployment in cluster
-3. if config changed, recreate ConfigMap if needed
-4. rollout restart the affected deployment
-5. verify logs and health before touching unrelated services
+3. if config changed: Helm services → `./k8s/helm-deploy.sh <service>`; Eureka/API Gateway → re-apply `k8s/02-eureka-gateway.yaml` and rollout restart
+4. verify logs and health before touching unrelated services
 
 When changing entity/model code:
 1. check `lombok.config`
@@ -474,5 +458,4 @@ When debugging local K8s failures:
 - `k8s/rebuild-redeploy.sh`
 - `k8s/01-infrastructure.yaml`
 - `k8s/02-eureka-gateway.yaml`
-- `tests.sh`
 
