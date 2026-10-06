@@ -18,9 +18,6 @@ mvn test
 
 # Run specific test
 mvn -pl customer test -Dtest=BulkheadTest
-
-# End-to-end flow test (requires running stack)
-./tests.sh
 ```
 
 ## Local Kubernetes Stack
@@ -38,10 +35,10 @@ mvn -pl customer test -Dtest=BulkheadTest
 ./k8s/teardown.sh
 ```
 
-Manifests apply in this order (matters for dependencies):
-1. `k8s/01-infrastructure.yaml` — Postgres, RabbitMQ, WireMock
+Apply in this order (matters for dependencies):
+1. `k8s/01-infrastructure.yaml` — Postgres, RabbitMQ, WireMock, Grafana LGTM
 2. `k8s/02-eureka-gateway.yaml` — Eureka, API Gateway (LoadBalancer on port 80)
-3. `k8s/03-microservices.yaml` — All 9 microservices
+3. `./k8s/helm-deploy.sh` — the 7 business microservices via the shared chart `k8s/charts/microservice/`
 
 Namespace: `microservices`. Always verify context with `kubectl config current-context` (should be `docker-desktop`).
 
@@ -61,7 +58,7 @@ Multi-module Maven monorepo (Java 21, Spring Boot 3.1.4, Spring Cloud 2022.0.4).
 
 **Order lifecycle:** `AWAITING_PAYMENT` → `PAYMENT_APPROVED` → `SHIPPING_IN_PROGRESS` → `SHIPPING_COMPLETED`
 
-**Containerization:** Jib Maven plugin (no Dockerfile needed). Base image: `eclipse-temurin:21-jre`.
+**Containerization:** one `Dockerfile` per service (base `eclipse-temurin:21-jre`), built with `docker build` by `k8s/setup.sh` / `k8s/rebuild-redeploy.sh`.
 
 **API Gateway routes:** Two styles coexist — legacy direct paths (`/order`, `/payment/**`, etc.) and `/api/*` prefixed routes.
 
@@ -76,7 +73,7 @@ Do not introduce JavaBean-style accessors unless intentionally required.
 ## Known Operational Pitfalls
 
 - **RabbitMQ config:** Services using AMQP must have `spring.rabbitmq.host: rabbitmq` in their ConfigMap. Default is `localhost:5672` which fails in K8s.
-- **ConfigMap changes:** Delete → re-apply → rollout restart. Changes don't propagate automatically.
+- **ConfigMap changes:** Helm services → edit `k8s/charts/values/<service>.yaml` (or the chart's `values.yaml`) and run `./k8s/helm-deploy.sh <service>`; Eureka/API Gateway → re-apply `k8s/02-eureka-gateway.yaml`, then rollout restart.
 - **Inventory duplicate seed data:** `InventoryApp` has idempotency fix. If reservation fails with `NonUniqueResultException`, inspect `StockRepo`.
 - **Seeded test data:** `catalog` seeds product `1` (price 1000); `inventory` seeds stock for product `1`. Test flows use `productId=1`.
 - **Zipkin is removed** — old docs/scripts may still reference it; ignore those references.
